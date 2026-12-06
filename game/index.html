@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember &amp; the Last Lantern</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1d1208; }
+  #stage { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  #game { display: block; width: 100%; flex: 1 1 auto; touch-action: none; }
+  /* Dialogue box: floats over the bottom of the scene. */
+  #dialogue {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    bottom: 132px; width: min(760px, 86vw);
+    background: rgba(20, 12, 6, 0.88); border: 2px solid #c9a227; border-radius: 12px;
+    color: #f5e6c8; padding: 12px 18px; font: 17px/1.45 Georgia, 'Times New Roman', serif;
+    cursor: pointer; box-shadow: 0 6px 24px rgba(0,0,0,0.5);
+  }
+  #dialogue-speaker { color: #ffb347; font-weight: bold; margin-bottom: 2px; }
+  #dialogue-text { margin: 0; }
+  /* Inventory strip: always visible at the bottom. */
+  #inventory-bar {
+    flex: 0 0 120px; background: #241608; border-top: 3px solid #c9a227;
+    display: flex; align-items: center; gap: 12px; padding: 0 18px;
+  }
+  #inventory-bar .strip-label {
+    color: #c9a227; font: bold 13px/1.2 Georgia, serif; letter-spacing: 2px;
+    text-transform: uppercase; flex: 0 0 auto;
+  }
+  #inventory { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; }
+  .inv-item {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    background: #3a2412; border: 2px solid #6b4a22; border-radius: 10px;
+    color: #f5e6c8; font: 12px/1.2 Georgia, serif; padding: 8px 12px; cursor: pointer;
+  }
+  .inv-item.selected { border-color: #ffb347; background: #5a3a16; box-shadow: 0 0 0 2px rgba(255,179,71,0.45); }
+  .inv-icon { width: 34px; height: 34px; }
+  .inv-count { color: #c9a227; font: 13px Georgia, serif; margin-left: auto; white-space: nowrap; }
+  #hint {
+    position: absolute; left: 18px; bottom: 132px; color: #e8d9b0;
+    font: italic 14px Georgia, serif; text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+  }
+  #verb-label {
+    position: fixed; display: none; pointer-events: none; z-index: 10;
+    background: rgba(20, 12, 6, 0.92); color: #ffe9a8; border: 1px solid #c9a227;
+    border-radius: 6px; padding: 3px 8px; font: 13px Georgia, serif;
+  }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1280" height="740" aria-label="Ember and the Last Lantern: a point-and-click game. Click a hotspot to walk to it; click an inventory object, then a hotspot, to use it."></canvas>
+  <div id="inventory-bar">
+    <span class="strip-label">Satchel</span>
+    <div id="inventory"></div>
+  </div>
+</div>
+<div id="dialogue" style="display:none"><div id="dialogue-speaker"></div><p id="dialogue-text"></p></div>
+<div id="hint"></div>
+<div id="verb-label"></div>
+<p id="status" role="status" aria-live="polite"></p>
+<!-- Inventory icons, drawn inline: no network, no files. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="icon-jar" viewBox="0 0 40 40">
+      <rect x="13" y="10" width="14" height="24" rx="6" fill="#bfe3ea" stroke="#e8f5d0" stroke-width="2"/>
+      <rect x="15" y="6" width="10" height="5" rx="2" fill="#8a6d1f"/>
+    </symbol>
+    <symbol id="icon-candle" viewBox="0 0 40 40">
+      <rect x="16" y="14" width="8" height="20" rx="2" fill="#f5e6c8" stroke="#c9a227" stroke-width="1.5"/>
+      <ellipse cx="20" cy="10" rx="4" ry="6" fill="#ffb347"/>
+    </symbol>
+    <symbol id="icon-key" viewBox="0 0 40 40">
+      <circle cx="14" cy="14" r="7" fill="none" stroke="#c9a227" stroke-width="3"/>
+      <line x1="19" y1="19" x2="31" y2="31" stroke="#c9a227" stroke-width="3"/>
+      <line x1="26" y1="26" x2="31" y2="21" stroke="#c9a227" stroke-width="3"/>
+      <line x1="29" y1="29" x2="34" y2="24" stroke="#c9a227" stroke-width="3"/>
+    </symbol>
+    <symbol id="icon-spectacles" viewBox="0 0 40 40">
+      <circle cx="13" cy="20" r="8" fill="none" stroke="#d8c98a" stroke-width="2.5"/>
+      <circle cx="27" cy="20" r="8" fill="none" stroke="#d8c98a" stroke-width="2.5"/>
+      <line x1="21" y1="20" x2="19" y2="20" stroke="#d8c98a" stroke-width="2.5"/>
+    </symbol>
+    <symbol id="icon-flint" viewBox="0 0 40 40">
+      <polygon points="10,28 20,10 32,16 28,30" fill="#6f6f6f" stroke="#c9c9c9" stroke-width="2"/>
+    </symbol>
+    <symbol id="icon-fireflies" viewBox="0 0 40 40">
+      <rect x="13" y="10" width="14" height="24" rx="6" fill="#3a5a2a" stroke="#e8f5d0" stroke-width="2"/>
+      <rect x="15" y="6" width="10" height="5" rx="2" fill="#8a6d1f"/>
+      <circle cx="18" cy="20" r="2.5" fill="#d8ff9e"/>
+      <circle cx="23" cy="26" r="2" fill="#d8ff9e"/>
+      <circle cx="21" cy="15" r="1.8" fill="#d8ff9e"/>
+    </symbol>
+  </defs>
+</svg>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
